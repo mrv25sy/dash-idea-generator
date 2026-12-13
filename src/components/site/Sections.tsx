@@ -80,6 +80,7 @@ export function ProductCard({ p }: { p: Product }) {
           {onSale(p) && <span className="text-foreground/90 line-through opacity-90">{price(p.price)}</span>}
           <span className={`text-foreground ${onSale(p) ? "font-bold" : ""}`}>{price(finalPrice(p))}</span>
         </p>
+        <RatingStars productId={p.id} compact />
         {p.colors.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-2.5">
             {p.colors.map((c) => (
