@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCatalogVersion, useCatalogReady, sectionHidden as h } from "@/data/products";
+import { useCatalogVersion, useCatalogReady, useCatalogItemsReady, sectionHidden as h } from "@/data/products";
 import { Hero } from "@/components/site/Hero";
+import { StorePlaceholder, CatalogPlaceholder } from "@/components/site/StorePlaceholder";
 import { imageMeta, logoShareImage, pageUrl } from "@/lib/share-images";
 import { DropsSection, SinglesSection, BundlesSection, CommunitySection, CustomSections, CrewBanner, InstagramSection } from "@/components/site/Sections";
 
@@ -29,18 +30,20 @@ export const Route = createFileRoute("/")({
 function Index() {
   const v = useCatalogVersion();
   const ready = useCatalogReady();
-  if (!ready) return <div className="grid min-h-[60svh] place-content-center" role="status" aria-label="Loading store"><span className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary" /></div>;
+  const itemsReady = useCatalogItemsReady();
   return (
     <div className="contents">
+      {!ready && <StorePlaceholder />}
       <Hero />
       {!h("banner-after-hero") && <CrewBanner placement="after-hero" />}
-      {!h("drops") && <DropsSection />}
+      {ready && !itemsReady && (!h("drops") || !h("singles") || !h("custom") || !h("bundles")) && <CatalogPlaceholder />}
+      {itemsReady && !h("drops") && <DropsSection />}
       {!h("banner-after-drops") && <CrewBanner placement="after-drops" />}
-      {!h("singles") && <SinglesSection />}
+      {itemsReady && !h("singles") && <SinglesSection />}
       {!h("banner-after-singles") && <CrewBanner placement="after-singles" />}
-      {!h("custom") && <CustomSections />}
+      {itemsReady && !h("custom") && <CustomSections />}
       {!h("banner-after-sections") && <CrewBanner placement="after-sections" />}
-      {!h("bundles") && <BundlesSection />}
+      {itemsReady && !h("bundles") && <BundlesSection />}
       {!h("banner-after-bundles") && <CrewBanner placement="after-bundles" />}
       {!h("community") && <CommunitySection />}
       {!h("banner-after-community") && <CrewBanner placement="after-community" />}

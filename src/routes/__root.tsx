@@ -23,6 +23,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { startCartSync } from "@/lib/cart-sync";
 import { storeClient } from "@/lib/store-client";
 import { startStoreSessionSync } from "@/lib/store-session";
+import { loadCatalog } from "@/data/products";
 
 function NotFoundComponent() {
   return <NotFoundView />;
@@ -114,6 +115,18 @@ function RootComponent() {
   // Admin and account pages use their own focused layouts without the store chrome.
   const bare = pathname.startsWith("/admin") || pathname.startsWith("/account");
   useEffect(() => startCartSync(), []);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") void loadCatalog(); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [pathname]);
   useEffect(() => startStoreSessionSync(storeClient, () => {
     void queryClient.cancelQueries();
     queryClient.clear();

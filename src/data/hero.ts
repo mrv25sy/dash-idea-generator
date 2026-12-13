@@ -25,13 +25,20 @@ export function useHero() {
   return current;
 }
 let loading: Promise<void> | null = null;
+let loaded = false;
+/** Catalog loads hero copy with visibility settings to avoid a second startup request. */
+export function applyHeroValue(value: string | null | undefined) {
+  try { current = value ? { ...HERO_DEFAULT, ...JSON.parse(value) } : HERO_DEFAULT; } catch { return; }
+  loaded = true;
+  emit();
+}
 export function loadHero(force = false) {
   if (loading && !force) return loading;
+  if (loaded && !force) return Promise.resolve();
   loading = (async () => {
-    const { data } = await storeClient.from("store_settings").select("value").eq("key", "hero_json").maybeSingle();
-    try { current = data?.value ? { ...HERO_DEFAULT, ...JSON.parse(data.value) } : HERO_DEFAULT; } catch { current = HERO_DEFAULT; }
-    emit();
-  })();
+    const { data, error } = await storeClient.from("store_settings").select("value").eq("key", "hero_json").maybeSingle();
+    if (!error) applyHeroValue(data?.value);
+  })().finally(() => { loading = null; });
   return loading;
 }
 export async function saveHero(h: HeroSettings) {

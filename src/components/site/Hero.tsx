@@ -1,13 +1,11 @@
-import { useEffect } from "react";
 import { sectionHidden, useCatalogReady, useCatalogVersion } from "@/data/products";
-import { loadHero, useHero } from "@/data/hero";
+import { useHero } from "@/data/hero";
 import { Logo } from "./Logo";
 
 export function Hero() {
   useCatalogVersion();
   const ready = useCatalogReady();
   const h = useHero();
-  useEffect(() => { void loadHero(); }, []);
   const media = h.mode !== "default" && h.url;
   const lines = (h.headline || "Street calls,\nwe answer").split("\n");
   if (!ready || sectionHidden("hero")) return null;
@@ -20,7 +18,7 @@ export function Hero() {
           ) : (
             <picture>
               {h.mobileUrl && <source media="(max-width: 640px)" srcSet={h.mobileUrl} />}
-              <img src={h.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+              <img src={h.url} alt="" fetchPriority="high" width={1920} height={1080} className="absolute inset-0 h-full w-full object-cover" />
             </picture>
           )}
           <div aria-hidden className="absolute inset-0 bg-background" style={{ opacity: h.overlay / 100 }} />

@@ -7,6 +7,7 @@ import hoodieMidnight from "@/assets/p-hoodie-midnight.jpg";
 import hoodieScript from "@/assets/p-hoodie-script.jpg";
 import crewBanner from "@/assets/vice-crew-banner.jpg";
 import { parseSectionHeaders } from "./section-headers";
+import { applyHeroValue } from "./hero";
 
 /** A color option. Optional photos replace the main photos when picked; optional per-size stock overrides the design's stock. */
 export type Color = { name: string; hex: string; images?: string[] | undefined; sizeStock?: Record<string, number> | undefined; soldOut?: boolean | undefined; cover?: boolean | undefined };
@@ -158,15 +159,22 @@ export const resolveImage = (s: string) => {
 
 let version = 0;
 let settingsReady = false;
+let itemsReady = false;
+let refreshedAt = 0;
+const CATALOG_FRESH_MS = 30_000;
 let loading: Promise<void> | null = null;
 const subs = new Set<() => void>();
 
 export function loadCatalog(force = false): Promise<void> {
-  if (loading && !force) return loading;
+  // Reuse ordinary reads; an explicit admin refresh must run after in-flight work.
+  if (loading) return force ? loading.then(() => loadCatalog(true)) : loading;
+  if (!force && refreshedAt && Date.now() - refreshedAt < CATALOG_FRESH_MS) return Promise.resolve();
   loading = (async () => {
     const prP = supabase.from("products").select("*").order("sort").order("created_at");
     const brP = supabase.from("bundles").select("*").order("sort").order("created_at");
-    const st = await storeClient.from("store_settings").select("key,value").in("key", ["drops_json", "sections_json", "section_headers_json", "banners_json", "instagram_json", "category_order_json", "hidden_sections_json", "bundle_covers_json", "nav_links_json"]);
+    // Query builders are lazy: Promise.all starts both before awaiting settings.
+    const catalogP = Promise.all([prP, brP]);
+    const st = await storeClient.from("store_settings").select("key,value").in("key", ["drops_json", "sections_json", "section_headers_json", "banners_json", "instagram_json", "category_order_json", "hidden_sections_json", "bundle_covers_json", "nav_links_json", "hero_json"]);
     if (!st.error && st.data) {
       const m = Object.fromEntries((st.data ?? []).map((r) => [r.key, r.value]));
       try { if (m["drops_json"]) drops.splice(0, drops.length, ...(JSON.parse(m["drops_json"]) as Drop[]).map((d) => ({ ...d, cover: resolveImage(d.cover) }))); } catch { /* keep samples */ }
@@ -178,13 +186,13 @@ export function loadCatalog(force = false): Promise<void> {
       try { navLinks.splice(0, navLinks.length, ...(m["nav_links_json"] ? (JSON.parse(m["nav_links_json"]) as NavLinkCfg[]) : [])); } catch { /* ignore */ }
       try { hiddenSections.splice(0, hiddenSections.length, ...(m["hidden_sections_json"] ? (JSON.parse(m["hidden_sections_json"]) as string[]) : [])); } catch { /* ignore */ }
       try { if (m["bundle_covers_json"]) { for (const k of Object.keys(bundleCovers)) delete bundleCovers[k]; Object.assign(bundleCovers, JSON.parse(m["bundle_covers_json"])); } } catch { /* ignore */ }
+      applyHeroValue(m["hero_json"]);
       settingsReady = true;
     }
     version++; subs.forEach((f) => f());
     // Settings failed (e.g. network blip): retry quietly instead of showing a retry button.
-    if (!settingsReady) setTimeout(() => void loadCatalog(true), 1500);
-    const [pr, br] = await Promise.all([prP, brP]);
-    // An empty online catalog keeps the sample products below so the shop never looks blank.
+    if (!settingsReady && typeof window !== "undefined") setTimeout(() => void loadCatalog(true), 1500);
+    const [pr, br] = await catalogP;
     if (pr.error || !pr.data) { version++; subs.forEach((f) => f()); return; }
     products.splice(0, products.length, ...pr.data.map((r) => ({
       id: r.id, name: r.name, price: Number(r.price),
@@ -197,9 +205,11 @@ export function loadCatalog(force = false): Promise<void> {
       sizeStock: ((r as { size_stock?: Record<string, number> | null }).size_stock) ?? undefined,
     })));
     if (br.data) bundles.splice(0, bundles.length, ...br.data.map((b) => ({ id: b.id, name: b.name, productIds: b.product_ids ?? [], price: Number(b.price), cover: bundleCovers[b.id] })));
+    if (!br.error) itemsReady = true;
+    if (!st.error && !br.error) refreshedAt = Date.now();
     version++;
     subs.forEach((f) => f());
-  })().catch(() => {});
+  })().catch(() => {}).finally(() => { loading = null; });
   return loading;
 }
 
@@ -212,5 +222,6 @@ export function useCatalogReady() {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => settingsReady, () => false);
 }
 
-// Start fetching the live catalog as soon as the site opens in the browser.
-if (typeof window !== "undefined") void loadCatalog();
+export function useCatalogItemsReady() {
+  return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => itemsReady, () => false);
+}

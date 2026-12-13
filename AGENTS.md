@@ -24,6 +24,7 @@
 - Admin payment receipts gallery (ReceiptsTab) reads receipts from orders.items (kind "receipt"); access relies on orders RLS (admin-only read), never a client check alone.
 
 - Storefront visibility waits for successful live settings, with a stable pending SSR snapshot; do not persist store settings in browser storage or render speculative navigation defaults.
+- Homepage loading uses a neutral branded placeholder, concurrent catalog/settings requests and a short in-memory cache refreshed on navigation/focus/reconnection; keeps visibility authoritative without a full-page spinner or persistent stale settings.
 - Admin forms stay outside page-entry transforms and filtered glass layers; preserve native caret/focus and constrain mobile grid widths for reliable text editing.
 - Shipping and FAQ text fields use native DOM drafts with input events and sync only differing external values; avoids rewriting mobile keyboard composition or caret selection while retaining staged Save/Discard.
 - PriceInput preserves raw decimal drafts and normalizes localized digits before publishing numeric values; clearing a field must not force zero back into the input.
