@@ -8,17 +8,21 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useRouterState } from "@tanstack/react-router";
 import { Background } from "@/components/site/Background";
 import { AnnouncementBar } from "@/components/site/AnnouncementBar";
+import { PromoPopup } from "@/components/site/PromoPopup";
 import { Navbar } from "@/components/site/Navbar";
 import { Footer } from "@/components/site/Footer";
 import { CartDrawer } from "@/components/site/CartDrawer";
 import { NotFoundView } from "@/components/site/NotFoundView";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { startCartSync } from "@/lib/cart-sync";
+import { storeClient } from "@/lib/store-client";
+import { startStoreSessionSync } from "@/lib/store-session";
 
 function NotFoundComponent() {
   return <NotFoundView />;
@@ -104,21 +108,36 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const [sessionExpired, setSessionExpired] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Admin and account pages use their own focused layouts without the store chrome.
+  const bare = pathname.startsWith("/admin") || pathname.startsWith("/account");
+  useEffect(() => startCartSync(), []);
+  useEffect(() => startStoreSessionSync(storeClient, () => {
+    void queryClient.cancelQueries();
+    queryClient.clear();
+    setSessionExpired(true);
+  }, () => { void router.invalidate(); }), [queryClient, router]);
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Background />
       <div className="relative z-10">
-        {!pathname.startsWith("/admin") && <AnnouncementBar />}
-        {!pathname.startsWith("/admin") && <Navbar />}
-        <main key={pathname} className="page-in">
+        {sessionExpired && <div role="alert" className="border-b border-border bg-background px-5 py-4 text-sm text-foreground">
+          You have been signed out because your account is no longer available. If it was deleted, sign up again to create a new account.
+          <button type="button" onClick={() => setSessionExpired(false)} className="ml-3 underline">Dismiss</button>
+        </div>}
+        {!bare && <AnnouncementBar />}
+        {!bare && <PromoPopup />}
+        {!bare && <Navbar />}
+        <main key={pathname} className={pathname.startsWith("/admin") ? "form-page" : "page-in"}>
           <Outlet />
         </main>
-        {!pathname.startsWith("/admin") && <Footer />}
+        {!bare && <Footer />}
       </div>
-      {!pathname.startsWith("/admin") && <CartDrawer />}
+      {!bare && <CartDrawer />}
     </QueryClientProvider>
   );
 }

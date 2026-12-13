@@ -1,11 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { dropClosed, drops, products, useCatalogVersion } from "@/data/products";
+import { dropClosed, drops, products, useCatalogVersion, loadCatalog } from "@/data/products";
 import { ProductCard } from "@/components/site/Sections";
+import { imageMeta, pageUrl } from "@/lib/share-images";
+import { NotFoundView } from "@/components/site/NotFoundView";
 
 export const Route = createFileRoute("/drop/$name")({
-  head: ({ params }) => {
+  loader: async ({ params }) => {
+    await loadCatalog();
+    const name = decodeURIComponent(params.name).toLowerCase();
+    const info = drops.find((d) => d.name.toLowerCase() === name);
+    return { cover: info?.cover ?? products.find((p) => p.type === "drop" && p.dropName?.toLowerCase() === name)?.images[0] };
+  },
+  head: ({ params, loaderData }) => {
     const t = `${decodeURIComponent(params.name)} Drop — Vice`;
     const d = `Shop every piece from the Vice ${decodeURIComponent(params.name)} drop.`;
+    const url = pageUrl(`/drop/${encodeURIComponent(decodeURIComponent(params.name))}`);
     return {
       meta: [
         { title: t },
@@ -13,11 +22,16 @@ export const Route = createFileRoute("/drop/$name")({
         { property: "og:title", content: t },
         { property: "og:description", content: d },
         { property: "og:type", content: "website" },
+        { property: "og:url", content: url },
+        ...imageMeta(loaderData?.cover),
         { name: "twitter:card", content: "summary_large_image" },
       ],
+      links: [{ rel: "canonical", href: url }],
     };
   },
   component: DropPage,
+  errorComponent: () => <NotFoundView title="This drop didn't load" />,
+  notFoundComponent: () => <NotFoundView />,
 });
 
 function DropPage() {

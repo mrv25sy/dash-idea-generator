@@ -2,11 +2,12 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cart } from "@/lib/cart";
 import { CURRENCY, DROP_ACTIVE, ORDERING_ENABLED, INSTAGRAM_URL, WHATSAPP_CHANNEL_URL } from "@/config";
-import { instaGallery, visibleDrops, customSections, banners, resolveImage, sectionAnchor, bundles, getProduct, products, sortByCategory, onSale, finalPrice, backImage, coverColor, type Product, type BannerPlacement, type BannerSize } from "@/data/products";
+import { instaGallery, visibleDrops, customSections, sectionHeaders, sectionHidden, useCatalogVersion, banners, resolveImage, sectionAnchor, bundles, getProduct, products, sortByCategory, onSale, finalPrice, backImage, coverColor, stockFor, type Product, type BannerPlacement, type BannerSize } from "@/data/products";
 import { DropsCarousel } from "./DropsCarousel";
 import { RatingStars } from "./RatingStars";
 import { FavoriteButton } from "./FavoriteButton";
-import { Lock } from "lucide-react";
+import { Lock, X } from "lucide-react";
+import { sortSizes } from "@/lib/sizes";
 
 const price = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 }).format(n);
 
@@ -22,7 +23,6 @@ function SectionHead({ eyebrow, title, link, sub }: { eyebrow?: string; title: s
         <h2 className="font-display text-3xl font-semibold uppercase tracking-tight md:text-5xl">{title}</h2>
         {sub && <p className="mt-2 text-sm text-muted-foreground">{sub}</p>}
       </div>
-      {link && <Link to="/shop" search={{ filter: link }} className="nav-link whitespace-nowrap hover:text-foreground">See all →</Link>}
     </div>
   );
 }
@@ -60,61 +60,53 @@ export function ProductCard({ p }: { p: Product }) {
   const back = !soon && imgs.length > 1 ? backImage(imgs) : undefined;
   void onHome;
   return (
-    <article className="group glass relative flex flex-col border border-border">
-      <Link to="/product/$id" params={{ id: p.id }} className="relative block aspect-square sm:aspect-[4/5] overflow-hidden bg-muted">
-        <img src={imgs[0]} alt={p.name} loading="lazy" width={768} height={960} className={`h-full w-full object-cover transition-all duration-700 group-hover:scale-105 ${back ? "group-hover:opacity-0" : ""} ${soon ? "scale-110 blur-[7px]" : ""}`} />
-        {back && <img src={back} alt={`${p.name} back view`} loading="lazy" width={768} height={960} className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-700 group-hover:opacity-100" />}
+    <article className="group relative flex flex-col">
+      <Link to="/product/$id" params={{ id: p.id }} className="relative block aspect-[4/5] overflow-hidden bg-muted">
+        <img src={imgs[0]} alt={p.name} loading="lazy" width={768} height={768} className={`h-full w-full object-cover transition-all duration-700 group-hover:scale-[1.03] ${back ? "group-hover:opacity-0" : ""} ${soon ? "scale-110 blur-[7px]" : ""}`} />
+        {back && <img src={back} alt={`${p.name} back view`} loading="lazy" width={768} height={768} className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-700 group-hover:opacity-100" />}
         {soon && <SoonLock />}
-        <div className="absolute left-3 top-3 flex flex-col items-start gap-1">
-          {soon ? null : !available ? <span className="bg-foreground px-2 py-1 text-[9px] font-semibold uppercase tracking-[.2em] text-background sm:text-[10px]">Sold out</span>
-            : onSale(p) ? <span className="bg-destructive px-2 py-1 text-[9px] font-bold uppercase tracking-[.2em] text-destructive-foreground sm:text-[10px]">Sale</span>
-            : p.badge ? <span className="bg-primary px-2 py-1 text-[9px] font-semibold uppercase tracking-[.2em] text-primary-foreground sm:text-[10px]">{p.badge}</span> : null}
-        </div>
+        {!soon && (!available || onSale(p) || p.badge) && (
+          <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+            {p.badge && <span className="bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-[.12em] text-primary-foreground">{p.badge}</span>}
+            {!available && <span className="bg-background/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[.12em] text-foreground">Sold out</span>}
+            {available && onSale(p) && <span className="bg-destructive px-2 py-0.5 text-[10px] font-bold uppercase tracking-[.12em] text-destructive-foreground">Sale</span>}
+          </span>
+        )}
       </Link>
-      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:gap-3 sm:p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 line-clamp-2 break-words text-xs font-medium sm:text-sm uppercase tracking-wide"><Link to="/product/$id" params={{ id: p.id }} className="hover:text-primary">{p.name}</Link></h3>
-          <PriceTag p={p} className="shrink-0 text-xs sm:text-sm" />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <RatingStars productId={p.id} compact />
-          <FavoriteButton productId={p.id} />
-        </div>
-        <div className="flex gap-1.5">
-          {p.colors.map((c) => (
-            <button key={c.name} type="button" title={c.name} aria-label={c.name} onMouseEnter={() => setPick(c.name)} onClick={() => setPick(c.name)}
-              className={`grid h-3.5 w-3.5 place-items-center rounded-full border border-border sm:h-5 sm:w-5 ${c.soldOut ? "opacity-40" : ""}`} style={{ background: c.hex }}>
-              {c.name === shown?.name && p.colors.length > 1 && <span className="h-1.5 w-1.5 rounded-full border sm:h-2.5 sm:w-2.5 sm:border-2" style={{ borderColor: "#fff" }} />}
-            </button>
-          ))}
-        </div>
-        <div className="mt-auto">
-          {available ? (
-            ORDERING_ENABLED ? (
-              <button type="button" onClick={() => cart.addProduct(p)} className="btn btn-ghost h-8 w-full whitespace-nowrap px-2 text-[10px] tracking-[.1em] sm:h-10 sm:text-xs sm:tracking-[.14em]">Add to cart</button>
-            ) : (
-              <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-8 w-full whitespace-nowrap px-2 text-[10px] tracking-[.1em] sm:h-10 sm:text-xs sm:tracking-[.14em]">Order on Instagram</a>
-            )
-          ) : !soon ? (
-            <button type="button" disabled className="btn btn-ghost h-8 w-full whitespace-nowrap px-2 text-[10px] tracking-[.1em] sm:h-10 sm:text-xs sm:tracking-[.14em] opacity-50">Sold out</button>
-          ) : (
-            <a href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary h-auto min-h-10 w-full flex-col gap-0.5 px-2 py-2 tracking-[.14em]"><span>Notify me</span><span className="text-[8px] font-medium normal-case tracking-normal opacity-90">Follow us on the WhatsApp channel</span></a>
-          )}
-        </div>
+      <div className="absolute right-2 top-2"><FavoriteButton productId={p.id} /></div>
+      <div className="flex flex-col gap-1.5 pt-3 sm:pt-4">
+        <h3 className="line-clamp-1 text-xs font-normal uppercase tracking-wide sm:text-sm"><Link to="/product/$id" params={{ id: p.id }} className="hover:underline">{p.name}</Link></h3>
+        <p className="flex items-baseline gap-2 text-xs sm:text-sm">
+          {onSale(p) && <span className="text-foreground/90 line-through opacity-90">{price(p.price)}</span>}
+          <span className={`text-foreground ${onSale(p) ? "font-bold" : ""}`}>{price(finalPrice(p))}</span>
+        </p>
+        {p.colors.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-2.5">
+            {p.colors.map((c) => (
+              <button key={c.name} type="button" title={c.name} aria-label={c.name} onMouseEnter={() => setPick(c.name)} onClick={() => setPick(c.name)}
+                className={`swatch h-5 w-5 sm:h-6 sm:w-6 ${c.name === shown?.name ? "swatch-on" : ""} ${c.soldOut ? "opacity-40" : ""}`} style={{ background: c.hex }} />
+            ))}
+          </div>
+        )}
+        {!soon && (available ? (
+          <button type="button" onClick={() => cart.addProduct(p, { color: shown?.name })} className="btn btn-primary mt-2 h-10 w-full text-[10px] sm:text-xs">Add to cart</button>
+        ) : (
+          <button type="button" disabled className="btn btn-ghost mt-2 h-10 w-full text-[10px] opacity-50 sm:text-xs">Sold out</button>
+        ))}
       </div>
     </article>
   );
 }
 
 const wrap = "mx-auto max-w-7xl px-5 py-20 md:py-28";
-const grid = "grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4";
+const grid = "grid grid-cols-2 gap-x-3 gap-y-10 md:grid-cols-3 md:gap-x-5 md:gap-y-14";
 
 export function DropsSection() {
   if (!DROP_ACTIVE || visibleDrops().length === 0) return null;
   return (
     <section id="drops" className={wrap}>
       <FadeUp>
-        <SectionHead eyebrow="Drops" title="Current drops" />
+        <SectionHead title="Drops" />
         <DropsCarousel />
       </FadeUp>
     </section>
@@ -127,7 +119,7 @@ export function CustomSections() {
   const names = [...new Set([...customSections.map((s) => s.name), ...fromProducts])];
   return (
     <>
-      {names.map((n) => {
+      {names.filter((n) => !sectionHidden(sectionAnchor(n))).map((n) => {
         const meta = customSections.find((s) => s.name === n);
         return (
         <section key={n} id={sectionAnchor(n)} className={wrap}>
@@ -194,11 +186,13 @@ export function CrewBanner({ placement = "after-drops" }: { placement?: BannerPl
 }
 
 export function SinglesSection() {
+  useCatalogVersion();
+  const header = sectionHeaders.singles;
   const items = products.filter((p) => p.type === "single");
   return (
     <section id="singles" className={wrap}>
       <FadeUp>
-        <SectionHead eyebrow="Everyday" title="Singles" sub="Hoodies, T-shirts and caps for every day." link="singles" />
+        <SectionHead eyebrow={header.eyebrow} title={header.title} sub={header.description} link="singles" />
         {items.length > 0 ? (
           <div className={grid}>{sortByCategory(items).map((p) => <ProductCard key={p.id} p={p} />)}</div>
         ) : (
@@ -210,39 +204,99 @@ export function SinglesSection() {
 }
 
 export function BundlesSection() {
+  useCatalogVersion();
+  const header = sectionHeaders.bundles;
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <section id="fit" className={wrap}>
       <FadeUp>
-        <SectionHead eyebrow="Bundles" title="Get the Fit" sub="Pieces that go together, for less." />
+        <SectionHead eyebrow={header.eyebrow} title={header.title} sub={header.description} />
         <div className="grid gap-5 md:grid-cols-3">
           {bundles.map((b) => {
             const items = b.productIds.map(getProduct).filter(Boolean) as Product[];
             const full = items.reduce((s, p) => s + p.price, 0);
             return (
-              <article key={b.id} className="glass flex flex-col border border-border p-4">
-                <div className="grid grid-cols-3 gap-2">
-                  {items.map((p) => <img key={p.id} src={p.images[0]} alt={p.name} loading="lazy" width={768} height={960} className="aspect-[4/5] w-full object-cover" />)}
-                </div>
-                <h3 className="mt-4 font-display text-lg font-semibold uppercase">{b.name}</h3>
-                <p className="mt-1 text-xs text-muted-foreground">{items.map((p) => p.name).join(" + ")}</p>
-                <div className="mt-4 flex items-baseline gap-3">
-                  <span className="text-xl font-semibold">{price(b.price)}</span>
-                  <span className="text-sm text-muted-foreground line-through">{price(full)}</span>
-                  <span className="ml-auto text-xs font-semibold uppercase tracking-widest text-primary">Save {price(full - b.price)}</span>
-                </div>
-                {!ORDERING_ENABLED ? (
-                  <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4 w-full">Order on Instagram</a>
-                ) : items.every((p) => p.inStock && !p.comingSoon) ? (
-                  <button type="button" onClick={() => cart.addBundle(b.id)} className="btn btn-primary mt-4 w-full">Add bundle to cart</button>
+              <button key={b.id} type="button" onClick={() => setOpen(b.id)} className="group relative block aspect-[4/5] overflow-hidden bg-muted text-left">
+                {b.cover ? (
+                  <img src={b.cover} alt={b.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                 ) : (
-                  <button type="button" disabled className="btn btn-ghost mt-4 w-full opacity-50">Sold out</button>
+                  <div className="grid h-full grid-cols-2 gap-0.5">{items.slice(0, 4).map((p) => <img key={p.id} src={p.images[0]} alt="" loading="lazy" className="h-full w-full object-cover" />)}</div>
                 )}
-              </article>
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/70 to-transparent p-5 pt-16">
+                  {full > b.price && <span className="mb-2 inline-block bg-primary px-2 py-1 text-[10px] font-semibold uppercase tracking-[.2em] text-primary-foreground">Save {price(full - b.price)}</span>}
+                  <h3 className="font-display text-xl font-semibold uppercase">{b.name}</h3>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-semibold">{price(b.price)}</span>
+                    <span className="text-sm text-muted-foreground line-through">{price(full)}</span>
+                    <span className="nav-link ml-auto group-hover:text-primary">View bundle →</span>
+                  </div>
+                </div>
+              </button>
             );
           })}
         </div>
       </FadeUp>
+      {open && <BundleModal id={open} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+function BundleModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const b = bundles.find((x) => x.id === id);
+  const [picks, setPicks] = useState<Record<number, string>>({});
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", k);
+    const o = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = o; };
+  }, [onClose]);
+  if (!b) return null;
+  const items = b.productIds.map(getProduct).filter(Boolean) as Product[];
+  const full = items.reduce((s, p) => s + p.price, 0);
+  const ready = items.every((p, i) => p.sizes.length <= 1 || !!picks[i]);
+  return (
+    <div className="fixed inset-0 z-[80] overflow-y-auto bg-background/80 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={b.name}>
+      <div className="mx-auto my-8 w-[min(1100px,94vw)] border border-border bg-background p-5 sm:p-8" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p className="nav-link text-primary">Bundle</p>
+            <h2 className="font-display text-3xl font-semibold uppercase md:text-4xl">{b.name}</h2>
+            <p className="mt-1 text-sm"><b>{price(b.price)}</b> <s className="text-muted-foreground">{price(full)}</s></p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="btn btn-ghost h-10 w-10 px-0"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((p, i) => (
+            <div key={p.id + i} className="border border-border p-3">
+              <Link to="/product/$id" params={{ id: p.id }} className="group block">
+                <img src={p.images[0]} alt={p.name} loading="lazy" className="aspect-[4/5] w-full object-cover transition group-hover:opacity-90" />
+                <p className="mt-2 text-sm font-medium uppercase group-hover:underline">{p.name}</p>
+              </Link>
+              <p className="text-xs text-muted-foreground">Alone: {price(finalPrice(p))} · <Link to="/product/$id" params={{ id: p.id }} className="text-primary underline">Buy single</Link></p>
+              {p.sizes.length > 1 && (
+                <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Size for ${p.name}`}>
+                  {sortSizes(p.sizes).map((sz) => {
+                    const out = stockFor(p, sz) === 0;
+                    const on = picks[i] === sz;
+                    return <button key={sz} type="button" disabled={out} onClick={() => setPicks((x) => ({ ...x, [i]: sz }))}
+                      className={`h-9 min-w-10 border px-2 text-xs font-semibold uppercase ${on ? "border-primary bg-primary text-primary-foreground" : "border-border"} ${out ? "cursor-not-allowed line-through opacity-40" : ""}`}>{sz}</button>;
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="mt-8">
+          {!ORDERING_ENABLED ? (
+            <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full">Order on Instagram</a>
+          ) : items.every((p) => p.inStock && !p.comingSoon) ? (
+            <button type="button" disabled={!ready} onClick={() => { cart.addBundle(b.id, items.map((p, i) => ({ size: p.sizes.length === 1 ? p.sizes[0] : picks[i] }))); onClose(); }} className="btn btn-primary w-full disabled:opacity-50">{ready ? `Add bundle to cart — ${price(b.price)}` : "Choose a size for each piece"}</button>
+          ) : (
+            <button type="button" disabled className="btn btn-ghost w-full opacity-50">Sold out</button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -265,8 +319,8 @@ export function CommunitySection() {
 }
 
 export function InstagramSection() {
-  const { enabled, title, posts } = instaGallery;
-  if (!enabled || posts.length === 0) return null;
+  const { title, posts } = instaGallery;
+  if (posts.length === 0) return null;
   return (
     <section id="instagram" className="mx-auto max-w-7xl px-5 py-16 md:px-8">
       <h2 className="mb-8 text-center font-display text-3xl font-semibold uppercase tracking-tight md:text-4xl">{title}</h2>

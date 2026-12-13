@@ -1,13 +1,18 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { CURRENCY, INSTAGRAM_URL, ORDERING_ENABLED, PHONE_NUMBER, WHATSAPP_CHANNEL_URL } from "@/config";
 import { cart } from "@/lib/cart";
+import { quantityLimit } from "@/lib/quantity";
 import { coverColor, getProduct, imageName, loadCatalog, LOW_STOCK, onSale, products, stockFor } from "@/data/products";
 import { PriceTag, ProductCard, SoonLock } from "@/components/site/Sections";
 import { RatingStars } from "@/components/site/RatingStars";
 import { FavoriteButton } from "@/components/site/FavoriteButton";
 import { NotFoundView } from "@/components/site/NotFoundView";
-import { guideFor, loadSizeGuides, type SizeGuide } from "@/lib/size-guides";
+import { measurementUnit, guideFor, loadSizeGuides, type SizeGuide } from "@/lib/size-guides";
+import { sortSizes } from "@/lib/sizes";
+import { imageMeta, pageUrl } from "@/lib/share-images";
+import { finalPrice } from "@/data/products";
 
 const price = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 }).format(n);
 
@@ -21,7 +26,9 @@ export const Route = createFileRoute("/product/$id")({
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: "Not found — Vice" }, { name: "robots", content: "noindex" }] };
     const t = `${loaderData.product.name} — Vice`;
-    const d = `${loaderData.product.name}, ${price(loaderData.product.price)}. Vice streetwear.`;
+    const p = loaderData.product;
+    const d = `${p.name}, ${price(finalPrice(p))}. ${p.description || "Vice streetwear."}`;
+    const url = pageUrl(`/product/${encodeURIComponent(p.id)}`);
     return {
       meta: [
         { title: t },
@@ -29,8 +36,11 @@ export const Route = createFileRoute("/product/$id")({
         { property: "og:title", content: t },
         { property: "og:description", content: d },
         { property: "og:type", content: "product" },
+        { property: "og:url", content: url },
+        ...imageMeta(coverColor(p.colors)?.images?.[0] ?? p.images[0]),
         { name: "twitter:card", content: "summary_large_image" },
       ],
+      links: [{ rel: "canonical", href: url }],
     };
   },
   component: ProductPage,
@@ -51,6 +61,7 @@ function ProductView() {
   const [qty, setQty] = useState(1);
   const [guide, setGuide] = useState(false);
   const [guides, setGuides] = useState<SizeGuide[]>([]);
+  useEffect(() => { if (!guide) return; const o = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = o; }; }, [guide]);
   useEffect(() => { loadSizeGuides().then(setGuides).catch(() => setGuides([])); }, []);
   const sizeGuide = guideFor(guides, p.id, p.category);
   const [sizeErr, setSizeErr] = useState(false);
@@ -59,14 +70,14 @@ function ProductView() {
   const colorImgs = p.colors.find((c) => c.name === color)?.images;
   const images = colorImgs?.length ? colorImgs : p.images;
   const pickColor = (c: string) => { setColor(c); setImg(0); };
-  const maxQty = Math.min(10, left ?? 10);
+  const maxQty = quantityLimit(left);
   const available = p.inStock && !p.comingSoon && left !== 0;
   const soon = !!p.comingSoon;
   const related = products.filter((x) => x.id !== p.id && (x.category === p.category || x.type === p.type)).slice(0, 4);
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-10 md:py-16">
-      <Link to="/shop" search={{ filter: "all", sort: "newest" }} className="nav-link">← Back to shop</Link>
+      <Link to="/" hash="drops" className="nav-link">← Back to shop</Link>
       <div className="mt-6 grid gap-10 md:grid-cols-2">
         <div>
           <div className="glass relative aspect-[4/5] overflow-hidden border border-border">
@@ -100,23 +111,23 @@ function ProductView() {
             )}
           </div>
 
-          <div>
+          {p.colors.length > 0 && <div>
             <p className="nav-link mb-3">Color — <span className="text-foreground">{color}</span></p>
             <div className="flex gap-2">
               {p.colors.map((c) => (
-                <button key={c.name} title={c.name} aria-label={c.name} onClick={() => pickColor(c.name)} className={`relative grid h-9 w-9 place-items-center rounded-full border border-border ${c.soldOut ? "opacity-40" : ""}`} style={{ background: c.hex }}>{c.name === color && <span className="h-4 w-4 rounded-full border-2 shadow-sm" style={{ borderColor: "#fff" }} />}</button>
+                <button key={c.name} title={c.name} aria-label={c.name} onClick={() => pickColor(c.name)} className={`swatch h-9 w-9 ${c.name === color ? "swatch-on" : ""} ${c.soldOut ? "opacity-40" : ""}`} style={{ background: c.hex }} />
               ))}
             </div>
-          </div>
+          </div>}
 
           <div>
             <div className="mb-3 flex items-center justify-between">
               <p className="nav-link">Size</p>
-              {p.sizes.length > 1 && sizeGuide && sizeGuide.rows.length > 0 && <button onClick={() => setGuide(true)} className="nav-link underline underline-offset-4">Size guide</button>}
+              {sizeGuide && sizeGuide.rows.length > 0 && <button onClick={() => setGuide(true)} className="nav-link underline underline-offset-4">Size guide</button>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {p.sizes.map((s) => (
-                <button key={s} onClick={() => { setSize(s); setQty((q) => Math.max(1, Math.min(q, sizeLeft(s) ?? 10))); }} className={`h-11 min-w-12 border px-4 text-xs font-semibold uppercase tracking-wider ${sizeLeft(s) === 0 ? "line-through opacity-50" : ""} ${s === size ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-foreground"}`}>{s}</button>
+              {sortSizes(p.sizes).map((s) => (
+                <button key={s} onClick={() => { setSize(s); setQty((q) => Math.max(1, Math.min(q, quantityLimit(sizeLeft(s))))); }} className={`h-11 min-w-12 border px-4 text-xs font-semibold uppercase tracking-wider ${sizeLeft(s) === 0 ? "line-through opacity-50" : ""} ${s === size ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-foreground"}`}>{s}</button>
               ))}
             </div>
           </div>
@@ -139,7 +150,7 @@ function ProductView() {
             <div className="grid grid-cols-[3.5rem_1fr_3.5rem] items-stretch border border-foreground/70">
               <button onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1} className="h-14 border-r border-border text-lg transition hover:bg-foreground hover:text-background disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground" aria-label="Less">−</button>
               <div className="flex flex-col items-center justify-center">
-                <span key={qty} className="font-display text-2xl font-semibold leading-none tabular-nums animate-in fade-in slide-in-from-bottom-1">{String(qty).padStart(2, "0")}</span>
+                <span key={qty} className="font-numbers text-2xl font-bold leading-none tabular-nums animate-in fade-in slide-in-from-bottom-1">{String(qty).padStart(2, "0")}</span>
                 <span className="mt-1 text-[9px] uppercase tracking-[.3em] text-muted-foreground">{qty === 1 ? "Piece" : "Pieces"}</span>
               </div>
               <button onClick={() => setQty(Math.min(maxQty, qty + 1))} disabled={qty >= maxQty} className="h-14 border-l border-border text-lg transition hover:bg-foreground hover:text-background disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-foreground" aria-label="More">+</button>
@@ -173,7 +184,7 @@ function ProductView() {
         </section>
       )}
 
-      {guide && sizeGuide && (
+      {guide && sizeGuide && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-5 backdrop-blur-sm" onClick={() => setGuide(false)}>
           <div role="dialog" aria-label="Size guide" className="glass max-h-[90vh] w-full max-w-md overflow-y-auto border border-border p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-5 flex items-center justify-between">
@@ -182,14 +193,15 @@ function ProductView() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-muted-foreground"><th className="py-2 pr-3">Size</th>{sizeGuide.columns.map((c) => <th key={c} className="pr-3">{c} (cm)</th>)}</tr></thead>
+                <thead><tr className="text-left text-muted-foreground"><th className="py-2 pr-3">Size</th>{sizeGuide.columns.map((c, i) => <th key={i} className="pr-3">{c} ({measurementUnit(sizeGuide, i)})</th>)}</tr></thead>
                 <tbody>{sizeGuide.rows.map((r) => <tr key={r.size} className="border-t border-border"><td className="py-2 pr-3 font-semibold">{r.size}</td>{sizeGuide.columns.map((c, i) => <td key={c} className="pr-3 tabular-nums">{r.values[i] || "—"}</td>)}</tr>)}</tbody>
               </table>
             </div>
             {sizeGuide.fitNote && <p className="mt-4 text-xs text-muted-foreground"><span className="font-semibold uppercase tracking-wider text-foreground">Fit · </span>{sizeGuide.fitNote}</p>}
             {sizeGuide.howToMeasure && <p className="mt-2 text-xs text-muted-foreground"><span className="font-semibold uppercase tracking-wider text-foreground">How to measure · </span>{sizeGuide.howToMeasure}</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

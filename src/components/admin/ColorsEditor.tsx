@@ -44,17 +44,21 @@ export function ColorsEditor({ colors, sizes, onChange }: { colors: Color[]; siz
     <div className="space-y-3">
       {colors.map((c, i) => (
         <div key={i} className="space-y-3 border border-border p-3">
-          <div className="flex items-center gap-2">
+          <div className="space-y-2">
+            <div className="flex min-w-0 items-center gap-2">
             <input type="color" value={c.hex} onChange={(e) => upd(i, { hex: e.target.value })} className="h-10 w-12 shrink-0 cursor-pointer border border-border bg-background" aria-label="Swatch" />
-            <input className={input} value={c.name} placeholder="Color name" onChange={(e) => upd(i, { name: e.target.value })} />
+            <input aria-label={`Color name ${i + 1}`} className={input} value={c.name} placeholder="Color name" onChange={(e) => upd(i, { name: e.target.value })} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
             <label className="flex shrink-0 items-center gap-1 text-xs" title="Photo shown on the product card"><input type="radio" name="cover-color" checked={c.cover ? true : !colors.some((x) => x.cover) && i === 0} onChange={() => setCover(i)} /> Cover</label>
             <label className="flex shrink-0 items-center gap-1 text-xs"><input type="checkbox" checked={!!c.soldOut} onChange={(e) => upd(i, { soldOut: e.target.checked })} /> Sold out</label>
             <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="btn btn-ghost h-10 shrink-0 px-2 disabled:opacity-30">↑</button>
             <button type="button" onClick={() => move(i, 1)} disabled={i === colors.length - 1} aria-label="Move down" className="btn btn-ghost h-10 shrink-0 px-2 disabled:opacity-30">↓</button>
             <button type="button" onClick={() => onChange(colors.filter((_, j) => j !== i))} className="btn btn-ghost h-10 shrink-0">×</button>
+            </div>
           </div>
           <div>
-            <p className="mb-1 text-xs text-muted-foreground">Photos for this color (first photo = card photo; tag each angle so customers see Front, Back, Close-up…)</p>
+            <p className="mb-1 text-xs text-muted-foreground">Photos for this color (first photo = card photo, Back photo shows on hover). Remove all colors to use plain photos instead.</p>
             <div className="flex flex-wrap gap-2">
               {(c.images ?? []).map((src, k) => (
                 <div key={k} className="w-28">

@@ -1,4 +1,4 @@
-// Size guides are a JSON list in store_settings (size_guides_json). All measurements are in cm.
+// Size guides are a JSON list in store_settings (size_guides_json). Each column has a unit; older guides default to cm.
 import { storeClient } from "@/lib/store-client";
 
 export type SizeGuide = {
@@ -6,11 +6,22 @@ export type SizeGuide = {
   name: string; // e.g. "Standard hoodie", "Boxy cropped hoodie"
   category: string; // default guide for this category ("" = none)
   productIds: string[]; // specific designs that use this guide (overrides category)
+  units?: ("cm" | "g")[];
   columns: string[]; // e.g. ["Chest width", "Length"]
   rows: { size: string; values: string[] }[];
   fitNote?: string;
   howToMeasure?: string;
 };
+
+export const measurementUnit = (guide: SizeGuide, column: number): "cm" | "g" => guide.units?.[column] === "g" ? "g" : "cm";
+
+export function addWeightColumn(guide: SizeGuide): SizeGuide {
+  return { ...guide, columns: [...guide.columns, "Weight"], units: [...guide.columns.map((_, i) => measurementUnit(guide, i)), "g"], rows: guide.rows.map((row) => ({ ...row, values: [...row.values, ""] })) };
+}
+
+export function removeGuideColumn(guide: SizeGuide, column: number): SizeGuide {
+  return { ...guide, columns: guide.columns.filter((_, i) => i !== column), units: guide.columns.map((_, i) => measurementUnit(guide, i)).filter((_, i) => i !== column), rows: guide.rows.map((row) => ({ ...row, values: row.values.filter((_, i) => i !== column) })) };
+}
 
 export const SIZE_GUIDES_KEY = "size_guides_json";
 

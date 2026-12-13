@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/store-client";
-import { loadSizeGuides, saveSizeGuides, type SizeGuide } from "@/lib/size-guides";
+import { addWeightColumn, measurementUnit, removeGuideColumn, loadSizeGuides, saveSizeGuides, type SizeGuide } from "@/lib/size-guides";
 
 const input = "h-10 w-full min-w-0 border border-border bg-background px-2 text-sm outline-none focus:border-primary";
 const label = "nav-link mb-1 block";
@@ -30,7 +30,7 @@ export function SizeGuidesTab() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-muted-foreground">All sizes in cm. A guide picked for a specific design wins over its category guide. A guide with no category and no designs is used for everything else.</p>
+        <p className="max-w-xl text-sm text-muted-foreground">Measurements in cm; optional product weight in g. Choose a unit for each column. A guide picked for a specific design wins over its category guide. A guide with no category and no designs is used for everything else.</p>
         <div className="flex items-center gap-2">
           {msg && <span className="text-xs text-primary">{msg}</span>}
           <button onClick={() => { setGuides((g) => [...g, blank()]); setDirty(true); }} className="btn btn-ghost h-10">+ New guide</button>
@@ -56,7 +56,8 @@ export function SizeGuidesTab() {
                   <th key={ci} className="px-1 py-1">
                     <div className="flex gap-1">
                       <input className={input} value={c} onChange={(e) => upd(i, (x) => ({ ...x, columns: x.columns.map((cc, k) => (k === ci ? e.target.value : cc)) }))} />
-                      <button aria-label="Remove column" onClick={() => upd(i, (x) => ({ ...x, columns: x.columns.filter((_, k) => k !== ci), rows: x.rows.map((r) => ({ ...r, values: r.values.filter((_, k) => k !== ci) })) }))} className="btn btn-ghost h-10 px-2">×</button>
+                      <select aria-label={`Unit for ${c}`} className="h-10 border border-border bg-background text-sm" value={measurementUnit(g, ci)} onChange={(e) => upd(i, (x) => ({ ...x, units: x.columns.map((_, k) => k === ci ? (e.target.value === "g" ? "g" : "cm") : measurementUnit(x, k)) }))}><option value="cm">cm</option><option value="g">g</option></select>
+                      <button aria-label="Remove column" onClick={() => upd(i, (x) => removeGuideColumn(x, ci))} className="btn btn-ghost h-10 px-2">×</button>
                     </div>
                   </th>
                 ))}
@@ -67,7 +68,7 @@ export function SizeGuidesTab() {
                   <tr key={ri}>
                     <td className="py-1 pr-1"><input className={input} value={r.size} onChange={(e) => upd(i, (x) => ({ ...x, rows: x.rows.map((rr, k) => (k === ri ? { ...rr, size: e.target.value } : rr)) }))} /></td>
                     {g.columns.map((_, ci) => (
-                      <td key={ci} className="px-1 py-1"><input className={input} inputMode="decimal" placeholder="cm" value={r.values[ci] ?? ""} onChange={(e) => upd(i, (x) => ({ ...x, rows: x.rows.map((rr, k) => { if (k !== ri) return rr; const v = [...rr.values]; v[ci] = e.target.value; return { ...rr, values: v }; }) }))} /></td>
+                      <td key={ci} className="px-1 py-1"><input className={input} inputMode="decimal" placeholder={measurementUnit(g, ci)} aria-label={`${r.size || "New size"} ${g.columns[ci]} (${measurementUnit(g, ci)})`} value={r.values[ci] ?? ""} onChange={(e) => upd(i, (x) => ({ ...x, rows: x.rows.map((rr, k) => { if (k !== ri) return rr; const v = [...rr.values]; v[ci] = e.target.value; return { ...rr, values: v }; }) }))} /></td>
                     ))}
                     <td><button aria-label="Remove size" onClick={() => upd(i, (x) => ({ ...x, rows: x.rows.filter((_, k) => k !== ri) }))} className="btn btn-ghost h-10 px-2">×</button></td>
                   </tr>
@@ -77,7 +78,8 @@ export function SizeGuidesTab() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => upd(i, (x) => ({ ...x, rows: [...x.rows, { size: "", values: x.columns.map(() => "") }] }))} className="btn btn-ghost h-9 text-[10px]">+ Add size</button>
-            <button onClick={() => upd(i, (x) => ({ ...x, columns: [...x.columns, "New measure"], rows: x.rows.map((r) => ({ ...r, values: [...r.values, ""] })) }))} className="btn btn-ghost h-9 text-[10px]">+ Add measurement</button>
+            <button onClick={() => upd(i, (x) => ({ ...x, columns: [...x.columns, "New measure"], units: [...x.columns.map((_, k) => measurementUnit(x, k)), "cm"], rows: x.rows.map((r) => ({ ...r, values: [...r.values, ""] })) }))} className="btn btn-ghost h-9 text-[10px]">+ Add measurement</button>
+            <button onClick={() => upd(i, addWeightColumn)} className="btn btn-ghost h-9 text-[10px]">+ Add weight (g)</button>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">

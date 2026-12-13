@@ -57,6 +57,41 @@
       "when": 1791873182712,
       "tag": "0007_avatars_and_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791873183712,
+      "tag": "0008_order_access_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791873184712,
+      "tag": "0009_verify_order_total",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791873185712,
+      "tag": "0010_admin_requires_verified_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797159634356,
+      "tag": "0011_restrict_product_images_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797164304221,
+      "tag": "0012_tighten_product_images_read",
+      "breakpoints": true
     }
   ]
 }

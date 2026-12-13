@@ -1,7 +1,12 @@
+import { HeroTab } from "@/components/admin/HeroTab";
+import { PromoTab } from "@/components/admin/PromoTab";
 import { ColorsEditor } from "@/components/admin/ColorsEditor";
 import { PaymentTab } from "@/components/admin/PaymentTab";
+import { ReceiptsTab } from "@/components/admin/ReceiptsTab";
 import type { Color } from "@/data/products";
 import { ADMIN_EMAIL } from "@/config";
+const ADMIN_EMAILS = [ADMIN_EMAIL];
+const toLoginEmail = (v: string) => v.trim().toLowerCase();
 import { ORDER_STATUSES, StatusBadge } from "@/lib/order-status";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,12 +14,17 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/store-client";
 import { imageName, loadCatalog, resolveImage, withImageName } from "@/data/products";
 import { DropsTab, SectionsTab, BannersTab, InstagramTab, CategoryOrderEditor } from "@/components/admin/ContentTabs";
+import { NavigationTab } from "@/components/admin/NavigationTab";
+import { ShippingTab } from "@/components/admin/ShippingTab";
 import { BroadcastTab } from "@/components/admin/BroadcastTab";
 import { CustomersTab } from "@/components/admin/CustomersTab";
 import { CouponsTab } from "@/components/admin/CouponsTab";
+import { SuggestionsTab } from "@/components/admin/SuggestionsTab";
 import { AnalyticsTab } from "@/components/admin/AnalyticsTab";
+import { FaqTab } from "@/components/admin/FaqTab";
 import { SizeGuidesTab } from "@/components/admin/SizeGuidesTab";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
+import { PriceInput } from "@/components/admin/PriceInput";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -48,7 +58,7 @@ function AdminPage() {
 
   useEffect(() => {
     if (!session) { setIsAdmin(null); return; }
-    if ((session.user.email ?? "").toLowerCase() !== ADMIN_EMAIL) { setIsAdmin(false); return; }
+    if (!ADMIN_EMAILS.includes((session.user.email ?? "").toLowerCase())) { setIsAdmin(false); return; }
     supabase.rpc("has_role", { _user_id: session.user.id, _role: "admin" }).then(({ data }) => setIsAdmin(!!data));
   }, [session]);
 
@@ -81,15 +91,16 @@ function Login() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setMsg("");
-    if (email.trim().toLowerCase() !== ADMIN_EMAIL) { setMsg("Access denied: this portal is only for the store owner."); setBusy(false); return; }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const loginEmail = toLoginEmail(email);
+    if (!ADMIN_EMAILS.includes(loginEmail)) { setMsg("Access denied: this portal is only for the store owner."); setBusy(false); return; }
+    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
     if (error) setMsg("Wrong email or password.");
     setBusy(false);
   };
   return (
     <form onSubmit={submit} className="glass space-y-4 border border-border p-6">
-      <div><label className={label}>Email</label><input className={input} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-      <div><label className={label}>Password</label><input className={input} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+      <div><label htmlFor="admin-email" className={label}>Email or code</label><input id="admin-email" className={input} type="text" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+      <div><label htmlFor="admin-password" className={label}>Password</label><input id="admin-password" className={input} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
       {msg && <p className="text-sm text-primary">{msg}</p>}
       <button disabled={busy} className="btn btn-primary w-full">Sign in</button>
     </form>
@@ -107,10 +118,10 @@ type BundleRow = { id: string; name: string; product_ids: string[]; price: numbe
 type OrderRow = { id: string; order_code: string; name: string; phone: string; governorate: string; address: string; notes: string | null; items: unknown; total: number; status: string; created_at: string };
 
 function Dashboard({ email }: { email: string }) {
-  const [tab, setTab] = useState<"analytics" | "products" | "bundles" | "orders" | "drops" | "sections" | "banners" | "instagram" | "inbox" | "customers" | "coupons" | "sizes" | "payment">("orders");
+  const [tab, setTab] = useState<"analytics" | "products" | "bundles" | "orders" | "drops" | "sections" | "navigation" | "shipping" | "banners" | "instagram" | "inbox" | "customers" | "coupons" | "suggestions" | "hero" | "sizes" | "payment" | "promo" | "receipts" | "faq">("orders");
   const [rk, setRk] = useState(0);
   return (
-    <div className="mx-auto w-full max-w-6xl overflow-x-hidden px-4 py-8 sm:px-5 sm:py-12">
+    <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-8 sm:px-5 sm:py-12">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-3xl font-semibold uppercase sm:text-4xl">Admin</h1>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
@@ -121,30 +132,37 @@ function Dashboard({ email }: { email: string }) {
         </div>
       </div>
       <div className="mb-6 sm:hidden">
-        <label className={label}>Section</label>
-        <select value={tab} onChange={(e) => setTab(e.target.value as typeof tab)} className="h-12 w-full border border-border bg-background px-3 text-sm font-semibold uppercase outline-none focus:border-primary">
-          {(["analytics", "orders", "customers", "coupons", "products", "drops", "bundles", "sections", "banners", "sizes", "payment", "instagram", "inbox"] as const).map((t) => (
-            <option key={t} value={t}>{t === "products" ? "Designs" : t === "inbox" ? "Messages" : t === "sizes" ? "Size guides" : t.charAt(0).toUpperCase() + t.slice(1)}</option>
+        <label htmlFor="admin-tab" className={label}>Section</label>
+        <select id="admin-tab" value={tab} onChange={(e) => setTab(e.target.value as typeof tab)} className="h-12 w-full border border-border bg-background px-3 text-sm font-semibold uppercase outline-none focus:border-primary">
+          {(["analytics", "orders", "receipts", "customers", "coupons", "suggestions", "hero", "products", "drops", "bundles", "sections", "navigation", "shipping", "faq", "banners", "sizes", "payment", "promo", "instagram", "inbox"] as const).map((t) => (
+            <option key={t} value={t}>{t === "faq" ? "FAQ" : t === "products" ? "Designs" : t === "inbox" ? "Messages" : t === "sizes" ? "Size guides" : t === "promo" ? "Top bar & popup" : t === "hero" ? "Top of homepage" : t.charAt(0).toUpperCase() + t.slice(1)}</option>
           ))}
         </select>
       </div>
       <div className="mb-8 hidden gap-2 overflow-x-auto border-b border-border sm:flex">
-        {(["analytics", "orders", "customers", "coupons", "products", "drops", "bundles", "sections", "banners", "sizes", "payment", "instagram", "inbox"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`nav-link -mb-px whitespace-nowrap border-b-2 px-4 py-3 ${tab === t ? "border-primary text-foreground" : "border-transparent"}`}>{t === "products" ? "Designs" : t === "inbox" ? "Messages" : t === "sizes" ? "Size guides" : t}</button>
+        {(["analytics", "orders", "receipts", "customers", "coupons", "suggestions", "hero", "products", "drops", "bundles", "sections", "navigation", "shipping", "faq", "banners", "sizes", "payment", "promo", "instagram", "inbox"] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={`nav-link -mb-px whitespace-nowrap border-b-2 px-4 py-3 ${tab === t ? "border-primary text-foreground" : "border-transparent"}`}>{t === "faq" ? "FAQ" : t === "products" ? "Designs" : t === "inbox" ? "Messages" : t === "sizes" ? "Size guides" : t === "promo" ? "Top bar & popup" : t === "hero" ? "Top of homepage" : t}</button>
         ))}
       </div>
       {tab === "products" && <ProductsTab key={rk} />}
-      {tab === "bundles" && <BundlesTab key={rk} />}
+      {tab === "bundles" && <BundlesTab key={rk} onManageVisibility={() => setTab("sections")} />}
       {tab === "orders" && <OrdersTab key={rk} />}
       {tab === "analytics" && <AnalyticsTab key={rk} />}
       {tab === "drops" && <DropsTab key={rk} />}
       {tab === "sections" && <SectionsTab key={rk} />}
       {tab === "banners" && <BannersTab key={rk} />}
+      {tab === "navigation" && <NavigationTab key={rk} />}
+      {tab === "shipping" && <ShippingTab key={rk} />}
+      {tab === "faq" && <FaqTab key={rk} />}
       {tab === "instagram" && <InstagramTab key={rk} />}
       {tab === "inbox" && <BroadcastTab key={rk} />}
       {tab === "coupons" && <CouponsTab key={rk} />}
+      {tab === "suggestions" && <SuggestionsTab key={rk} />}
+      {tab === "hero" && <HeroTab key={rk} />}
       {tab === "sizes" && <SizeGuidesTab key={rk} />}
       {tab === "payment" && <PaymentTab key={rk} />}
+      {tab === "receipts" && <ReceiptsTab key={rk} />}
+      {tab === "promo" && <PromoTab key={rk} />}
       {tab === "customers" && <CustomersTab key={rk} onMessage={(n) => { sessionStorage.setItem("vice-msg-to", "#" + n); setTab("inbox"); }} />}
     </div>
   );
@@ -167,28 +185,95 @@ function ProductsTab() {
   useEffect(() => { load(); }, []);
   const after = async () => { await load(); await loadCatalog(true); };
 
-  const setStatus = async (p: ProductRow, st: string) => { await supabase.from("products").update(statusFields(st)).eq("id", p.id); after(); };
+  // Stock changes are staged and only written when "Save changes" is pressed.
+  const [pending, setPending] = useState<Record<string, string>>({});
+  const [savingSt, setSavingSt] = useState(false);
+  const setStatus = (p: ProductRow, st: string) => setPending((m) => { const n = { ...m }; if (st === statusOf(p)) delete n[p.id]; else n[p.id] = st; return n; });
+  const saveStatuses = async () => {
+    setSavingSt(true);
+    for (const [id, st] of Object.entries(pending)) await supabase.from("products").update(statusFields(st)).eq("id", id);
+    setPending({}); setSavingSt(false); after();
+  };
   const remove = async (p: ProductRow) => { if (!confirm(`Remove ${p.name}?`)) return; await supabase.from("products").delete().eq("id", p.id); after(); };
+
+  const [q, setQ] = useState("");
+  const [fStatus, setFStatus] = useState<"all" | "in" | "out" | "soon">("all");
+  const [fCat, setFCat] = useState("all");
+  const cats = [...new Set(rows.map((r) => r.category).filter(Boolean))];
+  const shown = rows.filter((p) => (fStatus === "all" || statusOf(p) === fStatus) && (fCat === "all" || p.category === fCat) && p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const count = (st: string) => rows.filter((p) => statusOf(p) === st).length;
+  const blank: ProductRow = { id: "", name: "", price: 0, images: [], colors: [{ name: "Black", hex: "#0d0d0d" }], sizes: ["S", "M", "L", "XL", "XXL"], category: "tee", type: "single", drop_name: null, in_stock: true, coming_soon: false, badge: null, sort: rows.length + 1, description: "", details: [], sale_price: null } as ProductRow;
+  const tone: Record<string, string> = { in: "bg-primary text-primary-foreground", out: "bg-muted text-muted-foreground", soon: "bg-foreground text-background" };
 
   if (editing) return <ProductForm initial={editing} onDone={() => { setEditing(null); after(); }} />;
   return (
-    <div>
-      <CategoryOrderEditor />
-      <button className="btn btn-primary mb-6" onClick={() => setEditing({ id: "", name: "", price: 0, images: [], colors: [{ name: "Black", hex: "#0d0d0d" }], sizes: ["S", "M", "L", "XL", "XXL"], category: "tee", type: "single", drop_name: null, in_stock: true, coming_soon: false, badge: null, sort: rows.length + 1, description: "", details: [], sale_price: null })}>+ Add design</button>
-      <div className="grid gap-3">
-        {rows.map((p) => (
-          <div key={p.id} className="glass flex flex-wrap items-center gap-3 border border-border p-3 sm:flex-nowrap sm:gap-4">
-            <img src={resolveImage(p.images[0] ?? "")} alt="" className="h-16 w-14 shrink-0 object-cover" />
-            <div className="min-w-0 flex-1 basis-[calc(100%-4.5rem)] sm:basis-auto">
-              <p className="truncate text-sm font-medium uppercase">{p.name}</p>
-              <p className="text-xs text-muted-foreground">{p.sale_price != null && p.sale_price < p.price ? <><s>${p.price}</s> <b className="text-destructive">${p.sale_price} SALE</b></> : `$${p.price}`} · {p.category} · {p.type}{p.drop_name ? ` (${p.drop_name})` : ""}</p>
-            </div>
-            <select value={statusOf(p)} onChange={(e) => setStatus(p, e.target.value)} className="h-9 flex-1 border border-border bg-background px-2 text-xs sm:flex-none">{AVAIL.map((a) => <option key={a.v} value={a.v}>{a.l}</option>)}</select>
-            <button onClick={() => setEditing(p)} className="btn btn-ghost h-9 px-3 text-[10px]">Edit</button>
-            <button onClick={() => remove(p)} className="btn btn-ghost h-9 px-3 text-[10px]">Remove</button>
-          </div>
-        ))}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-display text-3xl font-semibold uppercase">Designs</h2>
+          <p className="text-sm text-muted-foreground">{rows.length} designs · {count("in")} in stock · {count("out")} sold out · {count("soon")} soon</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setEditing(blank)}>+ Add design</button>
       </div>
+
+      <div className="glass flex flex-col gap-3 border border-border p-3 sm:flex-row sm:items-center">
+        <input className={`${input} sm:flex-1`} placeholder="Search designs…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className={`${input} sm:w-44`} value={fCat} onChange={(e) => setFCat(e.target.value)}>
+          <option value="all">All categories</option>
+          {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <div className="flex gap-1 overflow-x-auto">
+          {(["all", "in", "out", "soon"] as const).map((st) => (
+            <button key={st} onClick={() => setFStatus(st)} className={`h-11 whitespace-nowrap border px-3 text-[11px] font-semibold uppercase ${fStatus === st ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
+              {st === "all" ? "All" : AVAIL.find((a) => a.v === st)!.l}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="border border-dashed border-border p-10 text-center text-sm text-muted-foreground">No designs match. <button className="underline" onClick={() => { setQ(""); setFStatus("all"); setFCat("all"); }}>Clear filters</button></div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {shown.map((p) => {
+            const st = pending[p.id] ?? statusOf(p);
+            const onSale = p.sale_price != null && p.sale_price < p.price;
+            return (
+              <div key={p.id} className="glass group flex flex-col overflow-hidden border border-border transition hover:border-primary">
+                <button onClick={() => setEditing(p)} className="relative aspect-[4/5] overflow-hidden bg-muted text-left">
+                  {p.images[0] ? <img src={resolveImage(p.images[0])} alt={p.name} className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${st === "soon" ? "blur-[2px]" : ""}`} /> : <span className="flex h-full items-center justify-center text-xs uppercase text-muted-foreground">No photo</span>}
+                  <span className={`absolute left-2 top-2 px-2 py-0.5 text-[10px] font-semibold uppercase ${tone[st]}`}>{AVAIL.find((a) => a.v === st)!.l}</span>
+                  {onSale && <span className="absolute right-2 top-2 bg-destructive px-2 py-0.5 text-[10px] font-semibold uppercase text-destructive-foreground">Sale</span>}
+                  <span className="absolute inset-x-0 bottom-0 bg-background/85 py-2 text-center text-[11px] font-semibold uppercase opacity-0 transition group-hover:opacity-100">Edit design</span>
+                </button>
+                <div className="flex flex-1 flex-col gap-2 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold uppercase">{p.name}</p>
+                    <p className="text-xs text-muted-foreground">{onSale ? <><s>${p.price}</s> <b className="text-destructive">${p.sale_price}</b></> : `$${p.price}`} · {p.category}</p>
+                    <p className="truncate text-[10px] uppercase text-muted-foreground">{p.type.startsWith("section:") ? p.type.slice(8) : p.type}{p.drop_name ? ` · ${p.drop_name}` : ""}</p>
+                  </div>
+                  <div className="mt-auto flex gap-1">
+                    <select value={st} onChange={(e) => setStatus(p, e.target.value)} className="h-8 min-w-0 flex-1 border border-border bg-background px-1 text-[11px]">{AVAIL.map((a) => <option key={a.v} value={a.v}>{a.l}</option>)}</select>
+                    <button onClick={() => remove(p)} aria-label={`Remove ${p.name}`} className="btn btn-ghost h-8 px-2 text-[10px]">✕</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <details className="glass border border-border p-4">
+        <summary className="cursor-pointer text-sm font-semibold uppercase">Category order on the shop</summary>
+        <div className="mt-4"><CategoryOrderEditor /></div>
+      </details>
+      {Object.keys(pending).length > 0 && (
+        <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
+          <span className="flex-1 text-xs text-muted-foreground">{Object.keys(pending).length} stock change(s) not saved.</span>
+          <button disabled={savingSt} className="btn btn-ghost" onClick={() => setPending({})}>Discard</button>
+          <button disabled={savingSt} className="btn btn-primary" onClick={saveStatuses}>{savingSt ? "Saving…" : "Save changes"}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -240,7 +325,8 @@ function CategoryPicker({ value, onChange }: { value: string; onChange: (v: stri
 
 function ProductForm({ initial, onDone }: { initial: ProductRow; onDone: () => void }) {
   const isNew = !initial.id;
-  const [p, setP] = useState(initial);
+  // Each color owns its photos. Older designs kept them in a separate main gallery: move those into colors that have none.
+  const [p, setP] = useState<ProductRow>(() => ({ ...initial, colors: initial.colors.map((c) => (c.images?.length ? c : { ...c, images: [...initial.images] })) }));
   const [customSize, setCustomSize] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -283,20 +369,26 @@ function ProductForm({ initial, onDone }: { initial: ProductRow; onDone: () => v
   };
 
   return (
-    <div className="glass w-full max-w-2xl space-y-4 border border-border p-4 sm:p-6">
-      <h2 className="font-display text-2xl font-semibold uppercase">{isNew ? "New design" : "Edit design"}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div><label className={label}>Name</label><input className={input} value={p.name} onChange={(e) => set("name", e.target.value)} /></div>
-        <div><label className={label}>Price (USD)</label><input className={input} type="number" min={0} value={p.price} onChange={(e) => set("price", Number(e.target.value))} /></div>
+    <div className="glass w-full max-w-3xl space-y-6 border border-border p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <button onClick={onDone} className="mb-1 text-xs uppercase text-muted-foreground hover:text-foreground">← All designs</button>
+          <h2 className="font-display text-2xl font-semibold uppercase">{isNew ? "New design" : p.name || "Edit design"}</h2>
+        </div>
+        {p.images[0] && <img src={resolveImage(p.images[0])} alt="" className="h-16 w-14 object-cover" />}
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div><label htmlFor="product-name" className={label}>Name</label><input id="product-name" className={input} value={p.name} onChange={(e) => set("name", e.target.value)} /></div>
+        <div><label className={label}>Price (USD)</label><PriceInput label="Price (USD)" className={input} value={p.price} onChange={(value) => set("price", value ?? 0)} /></div>
         <CategoryPicker value={p.category} onChange={(v) => set("category", v)} />
-        <div><label className={label}>Sale price (leave empty = no sale)</label><input className={input} type="number" min={0} value={p.sale_price ?? ""} onChange={(e) => set("sale_price", e.target.value === "" ? null : Number(e.target.value))} /></div>
+        <div><label className={label}>Sale price (leave empty = no sale)</label><PriceInput label="Sale price" className={input} value={p.sale_price} onChange={(value) => set("sale_price", value)} /></div>
         <div><label className={label}>Section</label>
           <select className={input} value={p.type.startsWith("section:") ? "section" : p.type} onChange={(e) => set("type", e.target.value === "section" ? "section:" : e.target.value)}>
             <option value="single">Singles</option><option value="drop">Drop</option><option value="section">Custom section…</option>
           </select></div>
         {p.type === "drop" && <div><label className={label}>Drop name</label><input className={input} value={p.drop_name ?? ""} onChange={(e) => set("drop_name", e.target.value)} /></div>}
         {p.type.startsWith("section:") && <div><label className={label}>Custom section name</label><input className={input} value={p.type.slice(8)} placeholder="e.g. Summer Picks" onChange={(e) => set("type", `section:${e.target.value}`)} /></div>}
-        <div><label className={label}>Badge (optional)</label><input className={input} value={p.badge ?? ""} placeholder="New" onChange={(e) => set("badge", e.target.value)} /></div>
+        <div><label htmlFor="product-badge" className={label}>Badge (optional)</label><input id="product-badge" className={input} value={p.badge ?? ""} placeholder="New" onChange={(e) => set("badge", e.target.value)} /></div>
         <div className="sm:col-span-2"><label className={label}>Available sizes</label>
           <div className="flex flex-wrap gap-2">
             {allSizes.map((sz) => (
@@ -307,7 +399,7 @@ function ProductForm({ initial, onDone }: { initial: ProductRow; onDone: () => v
           </div>
           <div className="mt-2 flex gap-2"><input className={input} value={customSize} placeholder="Custom size, e.g. 2×3 m²" onChange={(e) => setCustomSize(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} /><button type="button" onClick={addCustom} className="btn btn-ghost h-11 shrink-0">+ Add size</button></div>
         </div>
-        <div className="sm:col-span-2"><label className={label}>Description (shown on the product page)</label><textarea className={`${input} h-28 py-2`} value={p.description ?? ""} onChange={(e) => set("description", e.target.value)} /></div>
+        <div className="sm:col-span-2"><label htmlFor="product-description" className={label}>Description (shown on the product page)</label><textarea id="product-description" className={`${input} h-28 py-2`} value={p.description ?? ""} onChange={(e) => set("description", e.target.value)} /></div>
         <div className="sm:col-span-2"><label className={label}>Details (e.g. Material: Cotton, Area: 6 m²)</label>
           <div className="space-y-2">
             {p.details.map((d, i) => (
@@ -353,42 +445,81 @@ function ProductForm({ initial, onDone }: { initial: ProductRow; onDone: () => v
         </div>)}
         <p className="mt-1 text-xs text-muted-foreground">Goes down with every order, comes back when an order is canceled or declined. At 0 it shows Sold out. 10 or less shows "Low stock".</p>
       </div>
-      <div>
+      {p.colors.length === 0 && <div>
         <label className={label}>Photos</label>
-        <div className="flex flex-wrap gap-2">
-          {p.images.map((src, i) => (
-            <div key={i} className="relative w-24">
-              <img src={resolveImage(src)} alt="" className="h-28 w-24 object-cover" />
-              <button type="button" onClick={() => set("images", p.images.filter((_, j) => j !== i))} className="absolute right-0 top-0 bg-primary px-1.5 text-xs text-primary-foreground">×</button>
-              <input className="mt-1 h-8 w-full border border-border bg-background px-1 text-[11px] outline-none focus:border-primary" placeholder={i === 1 ? "Back" : "Photo name"} value={imageName(src)} onChange={(e) => set("images", p.images.map((x, j) => (j === i ? withImageName(x, e.target.value) : x)))} />
-            </div>
-          ))}
+        <p className="mb-3 text-xs text-muted-foreground">Photo 1 is the card photo. The photo tagged <b>Back</b> (or photo 2) shows when hovering on the home page. Use the arrows to reorder.</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {p.images.map((src, i) => {
+            const nm = imageName(src);
+            const rename = (v: string) => set("images", p.images.map((x, j) => (j === i ? withImageName(x, v) : x)));
+            const moveTo = (d: number) => { const j = i + d; if (j < 0 || j >= p.images.length) return; const n = [...p.images]; [n[i], n[j]] = [n[j]!, n[i]!]; set("images", n); };
+            return (
+              <div key={i} className="overflow-hidden border border-border bg-background/40">
+                <div className="relative aspect-[4/5] bg-muted">
+                  <img src={resolveImage(src)} alt={nm || `Photo ${i + 1}`} className="h-full w-full object-cover" />
+                  <span className="absolute left-2 top-2 bg-background/85 px-2 py-0.5 text-[10px] font-semibold uppercase">{i === 0 ? "★ Card photo" : `#${i + 1}`}</span>
+                  <button type="button" aria-label="Delete photo" onClick={() => confirm("Delete this photo?") && set("images", p.images.filter((_, j) => j !== i))} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center bg-primary text-sm text-primary-foreground">×</button>
+                  {nm && <span className="absolute bottom-2 left-2 bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase text-primary-foreground">{nm}</span>}
+                </div>
+                <div className="space-y-2 p-2">
+                  <div className="flex flex-wrap gap-1">
+                    {["Front", "Back", "Close-up", "Detail", "Lay"].map((a) => (
+                      <button key={a} type="button" onClick={() => rename(nm === a ? "" : a)} className={`border px-1.5 py-0.5 text-[10px] uppercase ${nm === a ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground"}`}>{a}</button>
+                    ))}
+                  </div>
+                  <input className="h-8 w-full border border-border bg-background px-2 text-xs outline-none focus:border-primary" placeholder="Custom name" value={nm} onChange={(e) => rename(e.target.value)} />
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => moveTo(-1)} disabled={i === 0} className="btn btn-ghost h-7 flex-1 px-0 text-xs disabled:opacity-30">←</button>
+                    <button type="button" onClick={() => moveTo(1)} disabled={i === p.images.length - 1} className="btn btn-ghost h-7 flex-1 px-0 text-xs disabled:opacity-30">→</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <label className={`flex aspect-[4/5] cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-border text-center text-xs uppercase text-muted-foreground transition hover:border-primary hover:text-foreground ${busy ? "pointer-events-none opacity-60" : ""}`}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>
+            <span className="font-semibold">{busy ? "Uploading…" : "Add photos"}</span>
+            <span className="text-[10px] normal-case">Pick several at once</span>
+            <input type="file" accept="image/*" multiple className="hidden" disabled={busy} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+          </label>
         </div>
-        <label className={`btn btn-ghost mt-3 inline-flex cursor-pointer items-center gap-2 border-dashed ${busy ? "pointer-events-none opacity-60" : ""}`}>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>
-          {busy ? "Uploading…" : "+ Add photos"}
-          <input type="file" accept="image/*" multiple className="hidden" disabled={busy} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
-        </label>
-        <p className="mt-1 text-xs text-muted-foreground">Name each photo (e.g. Front, Back, Detail). Names show on the product page. The photo named "Back" (or the 2nd photo) shows when hovering a product on the home page.</p>
-      </div>
+      </div>}
       {err && <p className="text-sm text-primary">{err}</p>}
-      <div className="flex gap-3">
-        <button disabled={busy} onClick={save} className="btn btn-primary">{busy ? "Saving…" : "Save changes"}</button>
+      <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+        <button disabled={busy} onClick={save} className="btn btn-primary flex-1 sm:flex-none">{busy ? "Saving…" : "Save changes"}</button>
         <button onClick={onDone} className="btn btn-ghost">Cancel</button>
       </div>
     </div>
   );
 }
 
-function BundlesTab() {
+function BundlesTab({ onManageVisibility }: { onManageVisibility: () => void }) {
   const [rows, setRows] = useState<BundleRow[]>([]);
   const [prods, setProds] = useState<{ id: string; name: string; price: number }[]>([]);
   const sumOf = (ids: string[]) => ids.reduce((s, id) => s + Number(prods.find((p) => p.id === id)?.price ?? 0), 0);
   const [editing, setEditing] = useState<BundleRow | null>(null);
   const [err, setErr] = useState("");
+  const [covers, setCovers] = useState<Record<string, string>>({});
+  const [cover, setCover] = useState("");
+  const [busy, setBusy] = useState(false);
   const load = async () => {
-    const [b, p] = await Promise.all([supabase.from("bundles").select("*").order("sort"), supabase.from("products").select("id,name,price").order("sort")]);
+    const [b, p, c] = await Promise.all([supabase.from("bundles").select("*").order("sort"), supabase.from("products").select("id,name,price").order("sort"), supabase.from("store_settings").select("value").eq("key", "bundle_covers_json").maybeSingle()]);
     setRows((b.data ?? []) as BundleRow[]); setProds(p.data ?? []);
+    try { setCovers(c.data?.value ? JSON.parse(c.data.value) : {}); } catch { setCovers({}); }
+  };
+  const saveCovers = async (next: Record<string, string>) => {
+    setCovers(next);
+    return supabase.from("store_settings").upsert({ key: "bundle_covers_json", value: JSON.stringify(next), updated_at: new Date().toISOString() });
+  };
+  const uploadCover = async (f?: File) => {
+    if (!f) return;
+    setBusy(true); setErr("");
+    const path = `bundle-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${f.name.split(".").pop()}`;
+    const up = await supabase.storage.from("product-images").upload(path, f, { contentType: f.type });
+    if (up.error) { setErr(up.error.message); setBusy(false); return; }
+    const { data } = await supabase.storage.from("product-images").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+    if (data?.signedUrl) setCover(data.signedUrl);
+    setBusy(false);
   };
   useEffect(() => { load(); }, []);
   const after = async () => { await load(); await loadCatalog(true); };
@@ -401,15 +532,27 @@ function BundlesTab() {
     const row = { ...editing, id: isNew ? slug(editing.name) : editing.id, price: Number(editing.price) };
     const { error } = isNew ? await supabase.from("bundles").insert(row) : await supabase.from("bundles").update(row).eq("id", editing.id);
     if (error) return setErr(error.message);
+    const next = { ...covers }; if (cover) next[row.id] = cover; else delete next[row.id];
+    if (next[row.id] !== covers[row.id]) { const r = await saveCovers(next); if (r.error) return setErr(r.error.message); }
     setEditing(null); setErr(""); after();
   };
-  const remove = async (b: BundleRow) => { if (!confirm(`Remove ${b.name}?`)) return; await supabase.from("bundles").delete().eq("id", b.id); after(); };
+  const edit = (b: BundleRow) => { setEditing(b); setCover(covers[b.id] ?? ""); };
+  const remove = async (b: BundleRow) => { if (!confirm(`Remove ${b.name}?`)) return; await supabase.from("bundles").delete().eq("id", b.id); const n = { ...covers }; delete n[b.id]; await saveCovers(n); after(); };
 
   if (editing) return (
     <div className="glass w-full max-w-2xl space-y-4 border border-border p-4 sm:p-6">
       <h2 className="font-display text-2xl font-semibold uppercase">{editing.id ? "Edit bundle" : "New bundle"}</h2>
       <div><label className={label}>Name</label><input className={input} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
-      <div><label className={label}>Bundle price (USD)</label><input className={input} type="number" min={0} value={editing.price} onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })} /></div>
+      <div><label className={label}>Bundle price (USD)</label><PriceInput label="Bundle price (USD)" className={input} value={editing.price} onChange={(price) => setEditing({ ...editing, price: price ?? 0 })} /></div>
+      <div>
+        <label className={label}>Cover picture</label>
+        <div className="flex items-center gap-3">
+          {cover && <img src={cover} alt="Bundle cover" className="h-24 w-20 border border-border object-cover" />}
+          <label className="btn btn-ghost inline-flex cursor-pointer">{busy ? "Uploading…" : cover ? "Change cover" : "+ Upload cover"}<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { void uploadCover(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          {cover && <button type="button" onClick={() => setCover("")} className="btn btn-ghost h-9 px-3 text-[10px]">Remove</button>}
+        </div>
+        <p className="mt-1 text-[10px] text-muted-foreground">Shown on the homepage. Without a cover, the pieces' photos are used.</p>
+      </div>
       <p className="text-sm">Pieces bought separately: <s className="text-muted-foreground">${sumOf(editing.product_ids)}</s> → bundle <b>${editing.price}</b>{sumOf(editing.product_ids) > editing.price && <span className="text-primary"> (saves ${sumOf(editing.product_ids) - editing.price})</span>}</p>
       <div>
         <label className={label}>Pieces</label>
@@ -428,7 +571,10 @@ function BundlesTab() {
   );
   return (
     <div>
-      <button className="btn btn-primary mb-6" onClick={() => setEditing({ id: "", name: "", product_ids: [], price: 0, sort: rows.length + 1 })}>+ Add bundle</button>
+      <div className="mb-6 flex flex-wrap gap-3">
+        <button className="btn btn-primary" onClick={() => setEditing({ id: "", name: "", product_ids: [], price: 0, sort: rows.length + 1 })}>+ Add bundle</button>
+        <button className="btn btn-ghost" onClick={onManageVisibility}>Show / hide Bundles section</button>
+      </div>
       <div className="grid gap-3">
         {rows.map((b) => (
           <div key={b.id} className="glass flex flex-wrap items-center gap-3 border border-border p-4 sm:flex-nowrap">
